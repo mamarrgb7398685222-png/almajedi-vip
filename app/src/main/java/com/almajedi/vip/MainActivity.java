@@ -16,6 +16,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
+import android.location.Location;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -32,6 +34,7 @@ public class MainActivity extends Activity {
     static final Pattern CARD = Pattern.compile("/(card|wallet)/([a-f0-9]{64})");
     WebView web;
     SharedPreferences p;
+    String ptItem = "", ptAmount = "";
 
     @Override
     public void onCreate(Bundle b) {
@@ -268,6 +271,37 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void appPointRequest(final String item, final String amount) {
+            runOnUiThread(() -> {
+                ptItem = item;
+                ptAmount = amount;
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                        && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 5);
+                    return;
+                }
+                sendPointRequest();
+            });
+        }
+
+        @JavascriptInterface
+        public void appPointVerify(final String code) {
+            new Thread(() -> {
+                try {
+                    JSONObject r = post("/api/app/point-verify", new JSONObject().put("token", p.getString("card", "")).put("code", code));
+                    boolean ok = r.optInt("_status") == 200;
+                    js("window.onPtDone&&onPtDone(" + ok + "," + JSONObject.quote(ok ? "" : err(r)) + "," + r.optInt("points", 0) + ")");
+                    if (ok) {
+                        p.edit().remove("cardJson").apply();
+                        MainActivity.this.loadCard();
+                    }
+                } catch (Exception e) {
+                    js("window.onPtDone&&onPtDone(false," + JSONObject.quote("ما فيه اتصال بالإنترنت، حاول مرة ثانية") + ",0)");
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
         public boolean isNearEnabled() {
             return p.getBoolean("enabled", false);
         }
@@ -342,9 +376,50 @@ public class MainActivity extends Activity {
                 e -> status("تعذر التفعيل: " + e.getMessage()));
     }
 
+    void ptFail(String m) {
+        js("window.onPtSent&&onPtSent(false," + JSONObject.quote(m) + ",false,'')");
+    }
+
+    @SuppressWarnings("MissingPermission")
+    void sendPointRequest() {
+        try {
+            LocationServices.getFusedLocationProviderClient(this)
+                    .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                    .addOnSuccessListener(loc -> {
+                        if (loc == null) {
+                            ptFail("شغّل الموقع (GPS) في جوالك وحاول مرة ثانية");
+                            return;
+                        }
+                        final Location l = loc;
+                        new Thread(() -> {
+                            try {
+                                JSONObject r = post("/api/app/point-request", new JSONObject()
+                                        .put("token", p.getString("card", ""))
+                                        .put("item", ptItem).put("amount", ptAmount)
+                                        .put("lat", l.getLatitude()).put("lng", l.getLongitude())
+                                        .put("accuracy", l.hasAccuracy() ? l.getAccuracy() : 0));
+                                boolean ok = r.optInt("_status") == 200;
+                                if (ok) js("window.onPtSent&&onPtSent(true,''," + r.optBoolean("again") + "," + JSONObject.quote(r.optString("phone")) + ")");
+                                else ptFail(err(r));
+                            } catch (Exception e) {
+                                ptFail("ما فيه اتصال بالإنترنت، حاول مرة ثانية");
+                            }
+                        }).start();
+                    })
+                    .addOnFailureListener(e -> ptFail("ما قدرنا نحدد موقعك، شغّل GPS وحاول مرة ثانية"));
+        } catch (Exception e) {
+            ptFail("ما قدرنا نحدد موقعك، شغّل GPS وحاول مرة ثانية");
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int r, String[] s, int[] g) {
         super.onRequestPermissionsResult(r, s, g);
+        if (r == 5) {
+            if (g.length > 0 && (g[0] == PackageManager.PERMISSION_GRANTED || (g.length > 1 && g[1] == PackageManager.PERMISSION_GRANTED))) sendPointRequest();
+            else ptFail("لازم تسمح للتطبيق بالموقع عشان نتأكد إنك في المحل");
+            return;
+        }
         if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) enable();
         else status("ما انعطت الصلاحية، الإشعار ما راح يشتغل");
     }
