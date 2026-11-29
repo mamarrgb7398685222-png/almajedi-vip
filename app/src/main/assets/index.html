@@ -56,6 +56,8 @@ h3{font-size:17px;font-weight:800;margin:22px 0 10px;line-height:1.3}
 .reg .code{font:800 30px/1 "Tajawal";letter-spacing:14px;text-align:center;margin-bottom:10px}.reg .rs{color:var(--mut);font-size:13.5px;margin:0 0 10px}.reg .btns{margin-top:10px}
 .myqr{display:flex;gap:14px;align-items:center;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
 .myqr img{width:118px;height:118px;border-radius:10px;background:#fff;padding:6px;flex:none}.myqr b{font-size:15.5px;font-weight:800}.myqr p{color:var(--mut);font-size:13px;margin:4px 0 0;line-height:1.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.chips button{background:#0b0d12;border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:10px 14px;font:600 14px "Tajawal";cursor:pointer}
+.chips button.on{background:var(--or);border-color:var(--or);color:#fff}.ptok{color:#86efac;font-size:15px;font-weight:700;margin-top:8px}.ptok:empty{display:none}
 .foot{text-align:center;color:var(--mut);font-size:13px;margin-top:20px}
 /* tiers */
 .vip.t-bronze{background:radial-gradient(circle at 90% 0%,#f3b27a 0,#b45309 42%,#4a1d06 100%);box-shadow:0 16px 34px rgba(180,83,9,.32)}
@@ -102,11 +104,27 @@ h3{font-size:17px;font-weight:800;margin:22px 0 10px;line-height:1.3}
    </div>
    <div class="lerr" id="rErr"></div>
   </div>
+  <div class="reg pt" id="pt" style="display:none">
+   <div id="ptA"><b class="rt">🛍️ سجّل نقطة الشراء</b>
+    <p class="rs">وش اشتريت من المجيدي؟</p>
+    <div class="chips" id="ptItems"></div>
+    <label>كم دفعت؟ (بالريال)<input id="ptAmt" type="tel" inputmode="numeric" maxlength="8" placeholder="مثال: 3000" dir="ltr"></label>
+    <p class="rs">📍 لازم تكون داخل المحل، والكود يوصلك على واتساب.</p>
+    <button class="btn o" id="ptSend" onclick="ptSend()">أرسل لي الكود على واتساب</button>
+   </div>
+   <div id="ptB" style="display:none"><b class="rt">اكتب الكود اللي وصلك على واتساب</b>
+    <p class="rs" id="ptTo"></p>
+    <input id="ptCode" class="code" type="tel" inputmode="numeric" maxlength="4" placeholder="• • • •" dir="ltr" autocomplete="one-time-code">
+    <button class="btn o" id="ptVer" onclick="ptVerify()">تسجيل النقطة</button>
+   </div>
+   <div class="btns"><button class="btn" onclick="ptClose()">إغلاق</button></div>
+   <div class="lerr" id="ptErr"></div><div class="ptok" id="ptOk"></div>
+  </div>
   <div class="myqr" id="myqr" style="display:none"><img id="qrImg" alt="باركود بطاقتك"><div><b>باركود بطاقتك</b><p>اعرضه للكاشير مع كل شراء وتنضاف لك نقطة. أو قل له رقم جوالك.</p></div></div>
   <div class="prog" id="prog" style="display:none"><div class="bar"><i id="barI"></i></div><span id="progT"></span></div>
   <div class="tiers"><div class="hd"><span>مستواك: <b id="tCur">برونزي</b></span><span id="tNext"></span></div><div class="trk" id="trk"><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i></div><div class="tnm" id="tnm"><span>برونزي</span><span>فضي</span><span>ذهبي</span><span>ماسي</span></div></div>
   <div class="btns">
-    <button class="btn o" onclick="go('/loyalty-buy')"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>سجّل نقطة</button>
+    <button class="btn o" onclick="ptOpen()"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>سجّل نقطة</button>
     <button class="btn" onclick="tab('gifts')"><svg viewBox="0 0 24 24"><path d="M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>الهدايا</button>
   </div>
   <button class="link" id="linkBtn" onclick="linkCard()">عندي رابط بطاقة المجيدي</button>
@@ -190,6 +208,19 @@ window.onRegSent=function(ok,msg,phone){$('rSend').disabled=false;$('rSend').tex
  if(!ok){$('rAgain').disabled=false;return regErr(msg)}regPhone=phone;$('regA').style.display='none';$('regB').style.display='';$('rTo').textContent='أرسلنا الرمز لواتساب الرقم '+phone;$('rCode').value='';setTimeout(function(){$('rCode').focus()},50);regCool()};
 window.onRegVerified=function(ok,msg){$('rVer').disabled=false;$('rVer').textContent='تفعيل البطاقة';if(!ok)return regErr(msg);regErr('');regBack()};
 function showMyQr(){var t=N&&N.cardToken?N.cardToken():'';if(!t){$('myqr').style.display='none';return}$('qrImg').src=SITE+'/card/'+t+'/qr.png';$('myqr').style.display=''}
+var PT_ITEMS=['غلاف','حماية شاشة','شاحن','سماعة','كيبل','أخرى'],ptItem='';
+function ptErr(m){$('ptErr').textContent=m||''}
+function ptOpen(){if(!(N&&N.cardToken&&N.cardToken())){$('reg').scrollIntoView({behavior:'smooth'});regErr('سجّل بطاقتك أول، وبعدها تقدر تسجّل نقاط الشراء');return}
+ $('ptItems').innerHTML='';PT_ITEMS.forEach(function(it){var b=document.createElement('button');b.type='button';b.textContent=it;if(it===ptItem)b.className='on';b.onclick=function(){ptItem=it;[].forEach.call($('ptItems').children,function(x){x.classList.toggle('on',x===b)})};$('ptItems').appendChild(b)});
+ $('ptA').style.display='';$('ptB').style.display='none';$('ptOk').textContent='';ptErr('');$('pt').style.display='';setTimeout(function(){$('pt').scrollIntoView({behavior:'smooth',block:'center'})},50)}
+function ptClose(){$('pt').style.display='none';ptErr('')}
+function ptSend(){var a=$('ptAmt').value.replace(/[^0-9]/g,'');if(!ptItem)return ptErr('اختر وش اشتريت');if(!a||Number(a)<100)return ptErr('اكتب المبلغ اللي دفعته');
+ if(!N||!N.appPointRequest)return ptErr('حدّث التطبيق لآخر نسخة');ptErr('');$('ptSend').disabled=true;$('ptSend').textContent='نتأكد من موقعك...';N.appPointRequest(ptItem,a)}
+window.onPtSent=function(ok,msg,again,phone){$('ptSend').disabled=false;$('ptSend').textContent='أرسل لي الكود على واتساب';if(!ok)return ptErr(msg);
+ $('ptA').style.display='none';$('ptB').style.display='';$('ptTo').textContent=again?'أرسلنا لك الكود قبل شوي، شيك واتساب':'أرسلنا الكود لواتساب الرقم '+phone;$('ptCode').value='';setTimeout(function(){$('ptCode').focus()},50)};
+function ptVerify(){var c=$('ptCode').value.replace(/[^0-9]/g,'');if(c.length!==4)return ptErr('الكود 4 أرقام');ptErr('');$('ptVer').disabled=true;$('ptVer').textContent='جارٍ التسجيل...';N.appPointVerify(c)}
+window.onPtDone=function(ok,msg,points){$('ptVer').disabled=false;$('ptVer').textContent='تسجيل النقطة';if(!ok)return ptErr(msg);
+ ptErr('');$('ptB').style.display='none';$('ptOk').textContent='✅ انضافت نقطتك! رصيدك الآن '+pts(points)+' 🧡';$('ptAmt').value='';ptItem='';setTimeout(ptClose,4000)};
 window.onCard=function(d){
   if(!d||!d.name){renderTier(0);$('reg').style.display='';$('myqr').style.display='none';$('cEmpty').style.display='';$('cFull').style.display='none';$('prog').style.display='none';$('linkBtn').style.display='';return}
   $('reg').style.display='none';showMyQr();$('cEmpty').style.display='none';$('cFull').style.display='';$('linkBtn').style.display='none';$('lbox').classList.remove('show');
