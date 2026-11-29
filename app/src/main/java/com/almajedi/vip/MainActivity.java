@@ -17,6 +17,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import com.google.android.gms.location.LocationServices;
 import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -199,7 +201,72 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** POST JSON to the shop server from Java (no browser origin), returns {status, body}. */
+    static JSONObject post(String path, JSONObject payload) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(SITE + path).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(30000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        try (OutputStream os = c.getOutputStream()) { os.write(payload.toString().getBytes("UTF-8")); }
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) try (BufferedReader br = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+        }
+        JSONObject body;
+        try { body = new JSONObject(sb.toString()); } catch (Exception e) { body = new JSONObject(); }
+        body.put("_status", code);
+        return body;
+    }
+
+    static String err(JSONObject r) {
+        String e = r.optString("error", "");
+        return e.isEmpty() ? "صار خطأ، تأكد من الإنترنت وحاول مرة ثانية" : e;
+    }
+
     class Bridge {
+        @JavascriptInterface
+        public String cardToken() {
+            return p.getString("card", "");
+        }
+
+        @JavascriptInterface
+        public void appRegister(final String name, final String phone) {
+            new Thread(() -> {
+                try {
+                    JSONObject r = post("/api/app/register", new JSONObject().put("name", name).put("phone", phone).put("consent", "yes"));
+                    boolean ok = r.optInt("_status") == 200;
+                    js("window.onRegSent&&onRegSent(" + ok + "," + JSONObject.quote(ok ? "" : err(r)) + "," + JSONObject.quote(r.optString("phone", phone)) + ")");
+                } catch (Exception e) {
+                    js("window.onRegSent&&onRegSent(false," + JSONObject.quote("ما فيه اتصال بالإنترنت، حاول مرة ثانية") + ",'')");
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void appVerify(final String phone, final String code) {
+            new Thread(() -> {
+                try {
+                    JSONObject r = post("/api/app/verify", new JSONObject().put("phone", phone).put("code", code));
+                    String token = r.optString("token", "");
+                    if (r.optInt("_status") == 200 && token.matches("[a-f0-9]{64}")) {
+                        saveToken(token);
+                        p.edit().remove("cardJson").apply();
+                        js("window.onRegVerified&&onRegVerified(true,'')");
+                        MainActivity.this.loadCard();
+                    } else {
+                        js("window.onRegVerified&&onRegVerified(false," + JSONObject.quote(err(r)) + ")");
+                    }
+                } catch (Exception e) {
+                    js("window.onRegVerified&&onRegVerified(false," + JSONObject.quote("ما فيه اتصال بالإنترنت، حاول مرة ثانية") + ")");
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public boolean isNearEnabled() {
             return p.getBoolean("enabled", false);
