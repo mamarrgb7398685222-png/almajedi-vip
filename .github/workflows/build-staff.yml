@@ -1,4 +1,4 @@
-name: Build Almajedi Staff APK
+name: Build Almajedi Staff APK (staff-app)
 
 on:
   workflow_dispatch:
