@@ -21,30 +21,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: staff-app/package-lock.json
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Install Android SDK
         run: |
           SDK="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
-          "$SDK" "platforms;android-35" "build-tools;35.0.0"
+          yes | "$SDK" --licenses >/dev/null || true
+          "$SDK" "platforms;android-36" "build-tools;36.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Install Capacitor and sync
+        run: |
+          npm ci --no-audit --no-fund
+          npx cap sync android
 
       - name: Build APK
+        working-directory: staff-app/android
         run: |
+          chmod +x gradlew
           if [ -n "$KEYSTORE_PASSWORD" ]; then
             openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in app/release.jks.enc -out app/release.jks -pass env:KEYSTORE_PASSWORD
-            gradle --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk ../almajedi-staff.apk
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../../almajedi-staff.apk
           else
             echo "::warning::KEYSTORE_PASSWORD secret is missing - building a debug APK"
-            gradle --no-daemon assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../almajedi-staff.apk
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../../almajedi-staff.apk
           fi
           rm -f app/release.jks
 
@@ -61,4 +71,4 @@ jobs:
         run: |
           gh release view staff-latest >/dev/null 2>&1 || gh release create staff-latest --target "$GITHUB_SHA" --title "تطبيق المجيدي للصيانة (الموظفين)" --notes "تطبيق الموظفين لنظام المجيدي لإدارة الصيانة."
           gh release upload staff-latest almajedi-staff.apk --clobber
-          gh release edit staff-latest --notes "تطبيق الموظفين لنظام المجيدي لإدارة الصيانة (الإصدار 1.${VERSION_CODE}). نزّل الملف almajedi-staff.apk وثبّته على جوال الموظف."
+          gh release edit staff-latest --notes "تطبيق الموظفين لنظام المجيدي لإدارة الصيانة (الإصدار 2.${VERSION_CODE}). نزّل الملف almajedi-staff.apk وثبّته على جوال الموظف."
